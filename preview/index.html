@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>AR ring preview</title>
+<meta name="claude:search" content="A live, animated 3D preview of a smooth ring with gold and silver strands weaving over dark, silver and gold metal, worn on a simple finger. Drag to turn it, pause it, or switch to the size it has on a phone. Colourful hearts float up both sides on a deep wine background.">
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#3b1526;color:#fff3ee;font:16px/1.5 Georgia,serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:fixed;top:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:12px 26px 14px;border-radius:26px;background:#3b1526;text-align:center;pointer-events:none}
+h1{font-size:30px;line-height:1.05;font-weight:400;margin:0 0 6px}
+p{margin:0}
+nav{position:fixed;bottom:20px;left:0;right:0;display:flex;gap:12px;justify-content:center}
+button{min-height:44px;padding:0 20px;font:inherit;color:#3b1526;background:#fff3ee;border:0;border-radius:22px;cursor:pointer}
+button:focus-visible{outline:3px solid #f0c47c;outline-offset:3px}
+</style></head><body>
+<canvas id="view" aria-label="Animated ring on a finger"></canvas>
+<header><h1>Your new ring</h1><p id="note">Drag to turn it</p></header>
+<nav><button id="play">Pause</button><button id="size">Phone size</button></nav>
+<script>
+{
+const BAND_VERTEX=`#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+uniform mat4 uModel;
+uniform mat4 uProjection;
+out vec3 vNormal;
+out vec3 vLocal;
+void main() {
+    vNormal = mat3(uModel) * aNormal;
+    vLocal = aPosition;
+    gl_Position = uProjection * uModel * vec4(aPosition, 1.0);
+}
+`,METAL=`#version 300 es
+precision highp float;
+uniform mat4 uModel;
+uniform float uTime;
+in vec3 vNormal;
+in vec3 vLocal;
+out vec4 color;
+
+float hash(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+float noise(vec3 p) {
+    vec3 cell = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 o = vec2(0.0, 1.0);
+    return mix(
+        mix(mix(hash(cell), hash(cell + o.yxx), f.x), mix(hash(cell + o.xyx), hash(cell + o.yyx), f.x), f.y),
+        mix(mix(hash(cell + o.xxy), hash(cell + o.yxy), f.x), mix(hash(cell + o.xyy), hash(cell + o.yyy), f.x), f.y),
+        f.z
+    );
+}
+
+float studio(vec3 d) {
+    float sky = mix(0.5, 1.0, smoothstep(-0.7, 0.9, d.y));
+    float key = smoothstep(0.6, 0.95, dot(d, normalize(vec3(-0.5, 0.75, 0.6))));
+    float rim = smoothstep(0.8, 0.98, dot(d, normalize(vec3(0.85, 0.1, 0.4))));
+    float sweep = smoothstep(0.9, 1.0, dot(d, normalize(vec3(sin(uTime * 0.9), 0.4, 0.8))));
+    return sky + key * 0.7 + rim * 0.4 + sweep * 0.9;
+}
+
+void main() {
+    float depth = (mat3(uModel) * vLocal).z / length(uModel[0].xyz);
+    if (depth < -0.1) discard;
+    vec3 n = normalize(vNormal);
+    float t = uTime;
+    float around = atan(vLocal.z, vLocal.x);
+    float v = vLocal.y / 0.21;
+
+    vec3 gold = vec3(1.0, 0.77, 0.45);
+    vec3 silver = vec3(0.92, 0.95, 1.0);
+    vec3 dark = vec3(0.07, 0.07, 0.1);
+
+    float tideA = 0.5 + 0.5 * sin(around * 2.0 + t * 0.55 + 1.3 * sin(around * 3.0 - t * 0.4) + v * 0.7);
+    float tideB = 0.5 + 0.5 * sin(around * 3.0 - t * 0.45 + 1.1 * sin(around * 2.0 + t * 0.33) - v * 0.9 + 2.0);
+    float goldness = smoothstep(0.35, 0.8, tideA);
+    float silverness = smoothstep(0.45, 0.9, tideB) * (1.0 - goldness);
+    vec3 base = mix(mix(dark, silver * 0.8, silverness), gold * 0.85, goldness);
+    float paleness = max(goldness, silverness);
+
+    float engraving = sin(v * 16.0 + 3.0 * sin(around * 7.0 + t * 0.5)) * sin(v * 16.0 - 3.0 * sin(around * 5.0 - t * 0.4));
+    base *= 1.0 + 0.16 * engraving;
+
+    float n0 = 1e-4 + fwidth(v) * 0.21;
+    vec3 strands = vec3(0.0);
+    float cover = 0.0;
+    float pulses = 0.0;
+    for (int family = 0; family < 4; family++) {
+        float f = float(family);
+        float waves = 4.0 + f * 3.0;
+        float travel = t * (0.5 + 0.17 * f) * (family % 2 == 0 ? 1.0 : -1.0);
+        for (int strand = 0; strand < 3; strand++) {
+            float phase = waves * around + travel + f * 1.7 + float(strand) * 0.45;
+            float swell = 0.5 + 0.35 * sin(around * 2.0 + t * 0.3 + f * 2.1);
+            float path = swell * sin(phase);
+            float slope = swell * waves * cos(phase) * 0.184;
+            float away = abs(v - path) * 0.21 / sqrt(1.0 + slope * slope);
+            float line = 1.0 - smoothstep(0.009, 0.009 + max(n0 * 1.2, 0.006), away);
+            float pulse = pow(0.5 + 0.5 * sin(around * 3.0 + f * 1.9 - travel * 4.0), 14.0);
+            vec3 bright = family % 2 == 0 ? gold : silver;
+            vec3 shade = mix(bright * 1.15, dark, smoothstep(0.45, 0.85, paleness) * (1.0 - pulse));
+            strands = mix(strands, shade, line);
+            cover = max(cover, line);
+            pulses += line * pulse;
+        }
+    }
+    vec3 metal = mix(base, strands, cover * 0.9);
+
+    float fresnel = pow(1.0 - clamp(abs(n.z), 0.0, 1.0), 4.0);
+    vec3 bounced = reflect(vec3(0.0, 0.0, -1.0), n);
+    float light = studio(bounced);
+    vec3 lit = mix(metal, vec3(0.9), 0.35 * fresnel) * light;
+    lit += vec3(0.16, 0.17, 0.2) * max(light - 0.9, 0.0);
+
+    float twinkle = noise(vLocal * 24.0 + 40.0 + bounced * 5.0 + vec3(0.0, t * 1.5, t));
+    float glimmer = smoothstep(0.78, 0.95, twinkle) * cover;
+    lit += mix(silver, gold, goldness) * (glimmer * 1.8 + min(pulses, 1.5) * 1.1);
+    color = vec4(lit / (1.0 + 0.2 * lit), 1.0);
+}
+`,SHADOW=`#version 300 es
+precision highp float;
+in vec3 vNormal;
+in vec3 vLocal;
+out vec4 color;
+void main() {
+    float along = (vLocal.y - 0.5) * 1.8;
+    float band = 1.0 - smoothstep(0.16, 0.52, abs(along + 0.05));
+    float facing = smoothstep(0.0, 0.4, normalize(vNormal).z);
+    float shade = 0.5 * band * facing;
+    color = vec4(vec3(0.16, 0.07, 0.04) * shade, shade);
+}
+`,SPRITE_VERTEX=`#version 300 es
+uniform vec2 uCenter;
+uniform vec2 uView;
+uniform float uSize;
+uniform float uRotation;
+out vec2 vPoint;
+void main() {
+    vPoint = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+    float c = cos(uRotation);
+    float s = sin(uRotation);
+    vec2 offset = mat2(c, s, -s, c) * vPoint * uSize;
+    gl_Position = vec4((uCenter + offset) / uView * 2.0 - 1.0, 0.0, 1.0);
+}
+`,SPRITE=`#version 300 es
+precision highp float;
+uniform int uKind;
+uniform vec4 uColor;
+in vec2 vPoint;
+out vec4 color;
+
+float heart(vec2 p) {
+    vec2 q = vec2(abs(p.x) * 0.65, p.y * 0.65 + 0.55);
+    if (q.x + q.y > 1.0) return length(q - vec2(0.25, 0.75)) - 0.35355;
+    vec2 a = q - vec2(0.0, 1.0);
+    vec2 b = q - 0.5 * max(q.x + q.y, 0.0);
+    return sqrt(min(dot(a, a), dot(b, b))) * sign(q.x - q.y);
+}
+
+void main() {
+    float r = length(vPoint);
+    if (uKind == 0) {
+        float d = heart(vPoint);
+        float edge = fwidth(d);
+        float cover = smoothstep(edge, -edge, d) * uColor.a;
+        float rim = smoothstep(-0.16, 0.0, d);
+        float shine = smoothstep(0.2, 0.05, length((vPoint - vec2(-0.42, 0.42)) * vec2(1.0, 1.3)));
+        vec3 tint = uColor.rgb * mix(0.88, 1.06, vPoint.y * 0.5 + 0.5);
+        tint = mix(tint, tint * 0.72 + 0.28, rim * 0.6);
+        tint = mix(tint, vec3(1.0), shine * 0.85);
+        color = vec4(tint, 1.0) * cover;
+    } else {
+        vec2 p = abs(vPoint);
+        vec2 d = abs(mat2(0.7071, 0.7071, -0.7071, 0.7071) * vPoint);
+        float rays = exp(-p.x * 45.0 - p.y * 3.2) + exp(-p.y * 45.0 - p.x * 3.2);
+        float small = exp(-d.x * 55.0 - d.y * 8.0) + exp(-d.y * 55.0 - d.x * 8.0);
+        float core = exp(-r * r * 70.0);
+        float fade = 1.0 - smoothstep(0.6, 1.0, r);
+        vec3 tint = mix(vec3(1.0), uColor.rgb, smoothstep(0.02, 0.4, r));
+        color = vec4(tint * (rays + 0.5 * small + core) * fade * uColor.a, 0.0);
+    }
+}
+`;
+const SKIN=`#version 300 es
+precision highp float;in vec3 vNormal;in vec3 vLocal;out vec4 color;
+void main(){vec3 n=normalize(vNormal);float l=.5+.5*dot(n,normalize(vec3(-.5,.6,.65)));vec3 c=mix(vec3(.56,.31,.25),vec3(.96,.77,.66),smoothstep(.15,.95,l));c=mix(c,vec3(.8,.4,.35),.25*pow(1.-abs(n.z),2.));color=vec4(c,1.);}`;
+const view=document.getElementById('view'),note=document.getElementById('note'),g=view.getContext('webgl2',{antialias:true,alpha:false});
+if(!g)note.textContent='This browser cannot show the 3D preview (WebGL 2 is off).';
+else{
+const program=(v,f)=>{const p=g.createProgram();for(const[t,s]of[[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);g.attachShader(p,h)}g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))note.textContent='The preview could not start: '+g.getProgramInfoLog(p);return p};
+const grid=(rows,cols,at)=>{const d=[];for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)for(const[i,j]of[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])d.push(...at(r+i,c+j));const v=g.createVertexArray();g.bindVertexArray(v);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array(d),g.STATIC_DRAW);for(const i of[0,1]){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,3,g.FLOAT,false,24,12*i)}return[v,d.length/6]};
+const TAU=Math.PI*2,{sin,cos,abs,sign,floor,min,max}=Math,unit=a=>{const l=Math.hypot(...a);return a.map(x=>x/l)};
+const band=grid(96,24,(s,k)=>{const a=TAU*s/96,b=TAU*(k%24)/24,q=x=>sign(x)*abs(x)**.85,o=q(cos(b)),l=q(sin(b)),e=2/.85-1,no=sign(o)*abs(o)**e/.07,nl=sign(l)*abs(l)**e/.21,r=1+.07*(1+o);return[r*cos(a),.21*l,r*sin(a),...unit([no*cos(a),nl,no*sin(a)])]});
+const tube=grid(48,1,(s,e)=>{const a=TAU*s/48;return[cos(a),e,sin(a),cos(a),0,sin(a)]});
+const ball=grid(48,24,(s,k)=>{const a=TAU*s/48,b=Math.PI*k/24,n=[sin(b)*cos(a),cos(b),sin(b)*sin(a)];return[...n,...n]});
+const metal=program(BAND_VERTEX,METAL),shadow=program(BAND_VERTEX,SHADOW),skin=program(BAND_VERTEX,SKIN),sprite=program(SPRITE_VERTEX,SPRITE),none=g.createVertexArray(),U=(p,n)=>g.getUniformLocation(p,n);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],mul=(a,k)=>a.map(v=>v*k),add=(a,b)=>a.map((v,i)=>v+b[i]);
+const hash=(a,b)=>{const w=sin(a*12.9898+b*4.1414+1)*4375.85;return w-floor(w)};
+const hue=(h,s)=>[0,4,2].map(k=>1-s+s*min(1,max(0,abs((h*6+k)%6-3)-1)));
+const GOLD=[1,.84,.55],SILVER=[.9,.95,1],tone=(a,b)=>hash(a,b*7+6)<.5?GOLD:SILVER;
+let hearts=[],next=0,time=8,last=0,spin=0,tilt=.22,small=false,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null;
+const R=Math.random,bubble=()=>({left:R()<.5,inset:.02+.2*R()**1.5,size:.022+.04*R()**1.5,speed:.14+.16*R(),sway:.01+.025*R(),rate:1.2+1.8*R(),phase:TAU*R(),color:hue(R(),.5+.35*R()),age:0});
+const step=dt=>{time+=dt;for(const h of hearts)h.age+=dt;hearts=hearts.filter(h=>h.speed*h.age<1.13);for(next-=dt;next<=0;next+=.05+.12*R())hearts.push(bubble())};
+for(let i=0;i<400;i++)step(.02);
+time=8;
+function draw(){
+const px=min(devicePixelRatio||1,2),W=view.width=floor(view.clientWidth*px),H=view.height=floor(view.clientHeight*px),r=small?49*px:min(W*.3,H*.25);
+g.viewport(0,0,W,H);g.clearColor(.231,.082,.149,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.enable(g.DEPTH_TEST);
+const lean=-.16,axis=unit([sin(lean)*cos(tilt),cos(lean)*cos(tilt),sin(tilt)]);let up=[sin(spin),0,cos(spin)];const k=up[0]*axis[0]+up[1]*axis[1]+up[2]*axis[2];up=unit(add(up,mul(axis,-k)));const side=cross(axis,up),mat=(x,y,z,o)=>[...x,0,...y,0,...z,0,...o,1];
+const P=new Float32Array(16);P[0]=2/W;P[5]=2/H;P[10]=-.2/max(W,H);P[15]=1;for(const p of[metal,shadow,skin]){g.useProgram(p);g.uniformMatrix4fv(U(p,'uProjection'),false,P)}
+const put=(m,p,x)=>{g.useProgram(p);g.uniformMatrix4fv(U(p,'uModel'),false,x);g.bindVertexArray(m[0]);g.drawArrays(g.TRIANGLES,0,m[1])};
+const f=r*.97,tip=mul(axis,r*2.3),root=mul(axis,-max(W,H)*1.2);
+put(tube,skin,mat(mul(side,f),add(tip,mul(root,-1)),mul(up,f),root));put(ball,skin,mat(mul(side,f),mul(axis,f*1.15),mul(up,f),tip));
+g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);put(tube,shadow,mat(mul(side,r*.985),mul(axis,r*1.8),mul(up,r*.985),mul(axis,-.9*r)));g.depthMask(true);g.disable(g.BLEND);
+g.useProgram(metal);g.uniform1f(U(metal,'uTime'),time);put(band,metal,mat(mul(side,r),mul(axis,r),mul(up,r),[0,0,0]));
+const toward=unit(add([0,0,1],mul(axis,-axis[2]))),across=cross(axis,toward),list=[],frac=x=>[floor(x),x-floor(x)];
+for(let i=0;i<12;i++){const[n,q]=frac(time*(.3+.25*hash(i,11))+hash(i,12)),a=TAU*hash(i,n*5+13)+1.2*q,d=r*(.9+.5*hash(i,n*5+14)+.9*q);list.push([1,W/2+d*cos(a),H/2+d*sin(a)+.5*r*q,r*(.14+.18*hash(i,n*5+15)),a,tone(i,n),sin(Math.PI*q)*(.6+.4*sin(time*14+i*2.4))])}
+for(let i=0;i<5;i++){const[n,q]=frac(time*(.4+.3*hash(i,1))+hash(i,2)),a=2.2*(hash(i,n*7+3)-.5)+.25*(q-.5),s=add(mul(toward,cos(a)*r*1.14),mul(across,sin(a)*r*1.14)),b=sin(Math.PI*q)**3;list.push([1,W/2+s[0],H/2+s[1],r*(.25+.4*hash(i,n*7+5))*(.5+.5*b),.5*(q-.5),tone(i,n),.85*b])}
+const hw=min(W,H*.6);for(const h of hearts){const y=-.05+h.speed*h.age,e=(h.inset+h.sway*sin(h.phase+h.age*h.rate))*hw;list.push([0,h.left?e:W-e,y*H,h.size*hw*(1+.08*sin(h.phase+h.age*5))*(.4+.6*min(1,h.age*2)),.3*cos(h.phase+h.age*h.rate),h.color,.92*min(1,max(0,(1.02-y)/.25))])}
+g.disable(g.DEPTH_TEST);g.enable(g.BLEND);g.useProgram(sprite);g.bindVertexArray(none);g.uniform2f(U(sprite,'uView'),W,H);const u=['uKind','uCenter','uSize','uRotation','uColor'].map(n=>U(sprite,n));
+for(const[kind,x,y,s,a,c,o]of list){g.uniform1i(u[0],kind);g.uniform2f(u[1],x,y);g.uniform1f(u[2],s);g.uniform1f(u[3],a);g.uniform4f(u[4],...c,o);g.drawArrays(g.TRIANGLE_STRIP,0,4)}
+g.disable(g.BLEND)}
+function frame(now){const dt=min(.05,(now-last)/1000);last=now;if(playing){step(dt);if(!drag)spin+=dt*.15}draw();requestAnimationFrame(frame)}
+const play=document.getElementById('play'),size=document.getElementById('size');play.textContent=playing?'Pause':'Play';
+play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play'};
+size.onclick=()=>{small=!small;size.textContent=small?'Close-up':'Phone size'};
+view.onpointerdown=e=>{drag=[e.clientX,e.clientY];view.setPointerCapture(e.pointerId)};
+view.onpointermove=e=>{if(!drag)return;spin+=(e.clientX-drag[0])*.01;tilt=max(-.8,min(.8,tilt+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY]};
+view.onpointerup=view.onpointercancel=()=>{drag=null};
+requestAnimationFrame(frame)}
+}
+</script></body></html>
