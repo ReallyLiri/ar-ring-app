@@ -1,6 +1,10 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+val keystoreFile = rootProject.file("keystore.properties")
 
 android {
     namespace = "com.arring"
@@ -16,6 +20,19 @@ android {
             abiFilters += "arm64-v8a"
         }
     }
+
+    if (keystoreFile.exists()) {
+        val keystore = Properties().apply { keystoreFile.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("password")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("password")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
+
+    sourceSets.getByName("main").assets.directories.add("../licenses")
 
     androidResources {
         noCompress += "task"
