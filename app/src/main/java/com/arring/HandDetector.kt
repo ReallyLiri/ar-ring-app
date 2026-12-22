@@ -17,8 +17,8 @@ class HandDetector(private val context: Context) {
     fun detect(image: MPImage, timeMs: Long): HandLandmarkerResult =
         (if (isFollowing) following else searching).value.detectForVideo(image, timeMs)
 
-    fun report(onlyRightHand: Boolean) {
-        streak = if (onlyRightHand == isFollowing) 0 else streak + 1
+    fun report(onlyLeftHand: Boolean) {
+        streak = if (onlyLeftHand == isFollowing) 0 else streak + 1
         if (streak >= if (isFollowing) FRAMES_TO_SEARCH else FRAMES_TO_FOLLOW) {
             isFollowing = !isFollowing
             streak = 0

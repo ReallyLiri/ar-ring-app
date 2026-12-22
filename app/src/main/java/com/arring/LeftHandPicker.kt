@@ -1,21 +1,21 @@
 package com.arring
 
-class DetectedHand(val image: List<Vec3>, val world: List<Vec3>, val isRight: Boolean)
+class DetectedHand(val image: List<Vec3>, val world: List<Vec3>, val isLeft: Boolean)
 
-class RightHandPicker {
+class LeftHandPicker {
     private var previousWrist: Vec3? = null
     private var confidence = 0f
     private var visible = false
     private var missedFrames = 0
-    private var rightSinceMs: Long? = null
+    private var leftSinceMs: Long? = null
 
     fun pick(hands: List<DetectedHand>, reach: Float, timeMs: Long): DetectedHand? {
         val same = previousWrist?.let { wrist ->
             hands.minByOrNull { (it.image[0] - wrist).length }?.takeIf { (it.image[0] - wrist).length < reach }
         }
-        val hand = same?.takeIf { it.isRight || confidence > HIDE_BELOW } ?: hands.firstOrNull { it.isRight }
+        val hand = same?.takeIf { it.isLeft || confidence > HIDE_BELOW } ?: hands.firstOrNull { it.isLeft }
         if (hand == null) {
-            rightSinceMs = null
+            leftSinceMs = null
             if (++missedFrames > MAX_MISSED_FRAMES) reset()
             return null
         }
@@ -23,12 +23,12 @@ class RightHandPicker {
         if (hand !== same) {
             confidence = HIDE_BELOW
             visible = false
-            rightSinceMs = null
+            leftSinceMs = null
         }
         previousWrist = hand.image[0]
-        confidence += 0.2f * ((if (hand.isRight) 1f else 0f) - confidence)
-        val since = if (hand.isRight) rightSinceMs ?: timeMs else null
-        rightSinceMs = since
+        confidence += 0.2f * ((if (hand.isLeft) 1f else 0f) - confidence)
+        val since = if (hand.isLeft) leftSinceMs ?: timeMs else null
+        leftSinceMs = since
         if (since != null && timeMs - since >= CERTAIN_AFTER_MS) visible = true
         if (confidence < HIDE_BELOW) visible = false
         return hand.takeIf { visible }

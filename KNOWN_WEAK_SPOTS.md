@@ -1,6 +1,8 @@
 # Known weak spots in ring placement
 
-State as of 2026-12-21. The owner called the fit "not perfect, but good enough", so nothing here is urgent.
+State as of 2026-12-22. The owner called the fit "not perfect, but good enough", so nothing here is urgent.
+
+The app now puts the ring on the left hand. All measurements below were made earlier, when it used the right hand, and have not been repeated on a left hand. Sides are given by neighbouring finger, so they apply to either hand.
 
 The numbers come from up to 11 phone screenshots of one person's right hand, mostly the back of the hand, against a plain wall. The size was tuned on those same poses, so expect new poses to be somewhat worse. The final build was checked by redrawing the ring on those screenshots, not by measuring it live.
 
@@ -18,7 +20,7 @@ The numbers come from up to 11 phone screenshots of one person's right hand, mos
 
 ### 1. Fingers pressed together: ring sits too far towards the little finger
 
-- **Measured:** about 13 px too far right in the one such pose captured, where the finger was about 54 px wide. The other five poses measured averaged 0.5 px.
+- **Measured:** about 13 px too far towards the little finger in the one such pose captured, where the finger was about 54 px wide. The other five poses measured averaged 0.5 px.
 - **Cause:** the tracker puts the ring finger's landmarks off-centre in this pose. The ring follows them correctly.
 - **Next step:** find the finger's real left and right edges in the camera frame, along the line across the finger at the ring's position, and centre the ring between them. The upright bitmap is available in `HandAnalyzer`. Smooth the result, limit how far it can move the ring, and fall back to the landmarks when the edges are unclear. With closed fingers the edge is a thin dark line between two areas of skin, so a skin/background test is not enough.
 
@@ -35,8 +37,8 @@ The numbers come from up to 11 phone screenshots of one person's right hand, mos
 
 ### 4. Ring may show through a finger that is only slightly in front
 
-- **Status:** a possible side effect, not observed. `SETBACK` went from 0.3 to 1.3 because the middle finger was wrongly hiding the ring's left end, which made the ring look as if it leaned right. No captured pose had a finger clearly crossing in front of the ring.
-- **Next step:** capture a finger crossing the ring. If the ring shows through, lower `SETBACK` and check that the left end is not cut off again.
+- **Status:** a possible side effect, not observed. `SETBACK` went from 0.3 to 1.3 because the middle finger was wrongly hiding the end of the ring next to it, which made the ring look as if it leaned towards the little finger. No captured pose had a finger clearly crossing in front of the ring.
+- **Next step:** capture a finger crossing the ring. If the ring shows through, lower `SETBACK` and check that the end next to the middle finger is not cut off again.
 
 ## Already tried, did not work
 

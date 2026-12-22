@@ -19,7 +19,7 @@ class HandAnalyzer(
     var mirrored = false
 
     private val detector = HandDetector(context)
-    private val picker = RightHandPicker()
+    private val picker = LeftHandPicker()
     private val tracker = RingTracker()
     private val paint = Paint().apply { isFilterBitmap = false }
     private var lastTimeMs = 0L
@@ -36,10 +36,10 @@ class HandAnalyzer(
                     Vec3((it.x() - 0.5f) * upright.width, (0.5f - it.y()) * upright.height, 0f)
                 },
                 world = result.worldLandmarks()[i].map { Vec3(it.x(), -it.y(), -it.z()) },
-                isRight = (result.handedness()[i].first().categoryName() == "Right") != mirrored,
+                isLeft = (result.handedness()[i].first().categoryName() == "Left") != mirrored,
             )
         }
-        detector.report(onlyRightHand = hands.size == 1 && hands[0].isRight)
+        detector.report(onlyLeftHand = hands.size == 1 && hands[0].isLeft)
         val hand = picker.pick(hands, reach = upright.width * 0.2f, timeMs = timeMs)
         val pose = if (hand == null) {
             tracker.reset()
@@ -48,7 +48,7 @@ class HandAnalyzer(
             tracker.track(
                 image = hand.image,
                 world = hand.world,
-                looksLikeRightHand = !mirrored,
+                looksLikeRightHand = mirrored,
                 imageHeight = upright.height,
                 timeMs = timeMs,
             )
