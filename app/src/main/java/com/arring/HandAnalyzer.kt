@@ -49,7 +49,7 @@ class HandAnalyzer(
                 image = hand.image,
                 world = hand.world,
                 looksLikeRightHand = mirrored,
-                imageHeight = upright.height,
+                bitmap = upright,
                 timeMs = timeMs,
             )
         }

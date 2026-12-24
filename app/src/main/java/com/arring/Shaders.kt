@@ -28,7 +28,8 @@ uniform mat4 uProjection;
 out vec3 vNormal;
 out vec3 vLocal;
 void main() {
-    vNormal = mat3(uModel) * aNormal;
+    mat3 model = mat3(uModel);
+    vNormal = model * (aNormal / vec3(dot(model[0], model[0]), dot(model[1], model[1]), dot(model[2], model[2])));
     vLocal = aPosition;
     gl_Position = uProjection * uModel * vec4(aPosition, 1.0);
 }
@@ -74,7 +75,7 @@ void main() {
     vec3 n = normalize(vNormal);
     float t = uTime;
     float around = atan(vLocal.z, vLocal.x);
-    float v = vLocal.y / 0.21;
+    float v = vLocal.y / 0.3675;
 
     vec3 gold = vec3(1.0, 0.77, 0.45);
     vec3 silver = vec3(0.92, 0.95, 1.0);
@@ -87,10 +88,10 @@ void main() {
     vec3 base = mix(mix(dark, silver * 0.8, silverness), gold * 0.85, goldness);
     float paleness = max(goldness, silverness);
 
-    float engraving = sin(v * 16.0 + 3.0 * sin(around * 7.0 + t * 0.5)) * sin(v * 16.0 - 3.0 * sin(around * 5.0 - t * 0.4));
+    float engraving = sin(v * 28.0 + 3.0 * sin(around * 7.0 + t * 0.5)) * sin(v * 28.0 - 3.0 * sin(around * 5.0 - t * 0.4));
     base *= 1.0 + 0.16 * engraving;
 
-    float n0 = 1e-4 + fwidth(v) * 0.21;
+    float n0 = 1e-4 + fwidth(v) * 0.3675;
     vec3 strands = vec3(0.0);
     float cover = 0.0;
     float pulses = 0.0;
@@ -102,8 +103,8 @@ void main() {
             float phase = waves * around + travel + f * 1.7 + float(strand) * 0.45;
             float swell = 0.5 + 0.35 * sin(around * 2.0 + t * 0.3 + f * 2.1);
             float path = swell * sin(phase);
-            float slope = swell * waves * cos(phase) * 0.184;
-            float away = abs(v - path) * 0.21 / sqrt(1.0 + slope * slope);
+            float slope = swell * waves * cos(phase) * 0.322;
+            float away = abs(v - path) * 0.3675 / sqrt(1.0 + slope * slope);
             float line = 1.0 - smoothstep(0.009, 0.009 + max(n0 * 1.2, 0.006), away);
             float pulse = pow(0.5 + 0.5 * sin(around * 3.0 + f * 1.9 - travel * 4.0), 14.0);
             vec3 bright = family % 2 == 0 ? gold : silver;
@@ -135,7 +136,7 @@ in vec3 vLocal;
 out vec4 color;
 void main() {
     float along = (vLocal.y - 0.5) * 1.8;
-    float band = 1.0 - smoothstep(0.16, 0.52, abs(along + 0.05));
+    float band = 1.0 - smoothstep(0.32, 0.68, abs(along + 0.05));
     float facing = smoothstep(0.0, 0.4, normalize(vNormal).z);
     float shade = 0.22 * band * facing;
     color = vec4(vec3(0.16, 0.07, 0.04) * shade, shade);

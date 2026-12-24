@@ -125,7 +125,7 @@ class RingRenderer(private val frames: FrameExchange) : GLSurfaceView.Renderer {
         draw(
             band,
             metalProgram,
-            matrix(side * pose.radius, pose.axis * pose.radius, pose.up * pose.radius, pose.center),
+            matrix(side * pose.radius, pose.axis * pose.length, pose.up * pose.radius, pose.center),
         )
 
         val toCamera = Vec3(0f, 0f, 1f).perpendicularTo(pose.axis) ?: pose.up
@@ -178,9 +178,9 @@ class RingRenderer(private val frames: FrameExchange) : GLSurfaceView.Renderer {
             shadowProgram,
             matrix(
                 side * radius,
-                pose.axis * (pose.radius * 1.8f),
+                pose.axis * (pose.length * 1.8f),
                 pose.up * radius,
-                pose.center - pose.axis * (pose.radius * 0.9f),
+                pose.center - pose.axis * (pose.length * 0.9f),
             ),
         )
         glDepthMask(true)

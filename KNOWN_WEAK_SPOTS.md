@@ -1,39 +1,40 @@
 # Known weak spots in ring placement
 
-State as of 2026-12-22. The owner called the fit "not perfect, but good enough", so nothing here is urgent.
+State as of 2026-12-24. The owner called the fit "pretty much good enough", so nothing here is urgent.
 
-The app now puts the ring on the left hand. All measurements below were made earlier, when it used the right hand, and have not been repeated on a left hand. Sides are given by neighbouring finger, so they apply to either hand.
-
-The numbers come from up to 11 phone screenshots of one person's right hand, mostly the back of the hand, against a plain wall. The size was tuned on those same poses, so expect new poses to be somewhat worse. The final build was checked by redrawing the ring on those screenshots, not by measuring it live.
+The numbers come from 82 camera frames of one person's left hand, from four recordings on a Pixel 8 Pro with the back camera, with finger edges read off by eye. The settings were tuned on those same frames, so expect new hands and rooms to be somewhat worse. The final settings were checked on the recordings, not measured live.
 
 ## How placement works now
 
 | What | Where | How |
 |---|---|---|
-| Size | `RingTracker.track` | `FINGER_RADIUS_METERS` (0.0071) × pixels per metre |
-| Pixels per metre | `RingTracker.pixelsPerMeter` | 2D length of the 12 finger bones in the image, divided by the 2D length of the same bones in MediaPipe's world landmarks |
-| Position | `POSITION_ALONG_BONE` (0.68) | Fraction of the way from landmark 13 (knuckle) to 14 (middle joint) |
+| Expected size | `RingTracker.expectedRadius` | From the palm's length and breadth in the image (`FINGER_TO_PALM`, `PALM_BREADTH_WEIGHT`) |
+| Expected visible width | `RingTracker.visibleWidth` | Shrinks to half as the palm looks narrower (side-on hand) |
+| Width and sideways position | `FingerEdges` | Finds the finger's two edges in the camera frame, starting from the expected size. Falls back to the expected size and the landmarks when the edges are unclear |
+| Position along the finger | `POSITION_ALONG_BONE` (0.68) | Fraction of the way from landmark 13 (knuckle) to 14 (middle joint) |
+| Snugness | `SNUGNESS` (0.95) | Ring sits 5% inside the measured finger edge |
+| Height along the finger | `BAND_HALF_WIDTH` in `Meshes.kt` | Follows the expected size, not the visible width. `Shaders.kt` repeats this number |
+| Depth | `RingTracker.pixelsPerMeter` | Scales world landmark depth to pixels; no longer used for size |
 | Roll | `RingTracker.faceCamera` | Hand roll, eased towards the camera |
 | Hiding behind fingers | `HandShape` | Depth-only cylinders; every bone except the ring finger's is pushed back by `SETBACK` (1.3 radii) |
 
 ## Weak spots
 
-### 1. Fingers pressed together: ring sits too far towards the little finger
+### 1. Hand side-on: ring can be off-centre or the wrong width
 
-- **Measured:** about 13 px too far towards the little finger in the one such pose captured, where the finger was about 54 px wide. The other five poses measured averaged 0.5 px.
-- **Cause:** the tracker puts the ring finger's landmarks off-centre in this pose. The ring follows them correctly.
-- **Next step:** find the finger's real left and right edges in the camera frame, along the line across the finger at the ring's position, and centre the ring between them. The upright bitmap is available in `HandAnalyzer`. Smooth the result, limit how far it can move the ring, and fall back to the landmarks when the edges are unclear. With closed fingers the edge is a thin dark line between two areas of skin, so a skin/background test is not enough.
+- **Measured:** average error 15% in width and 31% in sideways position, relative to the visible part of the finger. Other poses average 5% and 9%.
+- **Cause:** neighbouring fingers cover part of the ring finger, and the edges between them are faint. The ring is narrowed to the visible part instead of being hidden by the finger in front.
+- **Next step:** keep the ring full size and let the neighbouring finger hide its end, by lowering `SETBACK` as the hand rolls. The centre then has to come from the one real edge that is visible.
 
-### 2. Hand very close to the camera: ring too narrow
+### 2. Ring may pinch or jump while the hand turns
 
-- **Measured:** about 25% too narrow in the closest pose (radius 42 px, finger half-width 56 px).
-- **Cause:** not confirmed. Perspective is the likely one: the model assumes one scale for the whole hand.
-- **Next step:** capture several close poses first, since there is only one. Then try a correction based on hand size in the frame, or use the edge width from weak spot 1. Check that normal distances do not get worse.
+- **Measured:** in the version before the last change, width was steady in most frames with occasional jumps. Not measured again since.
+- **Next step:** tune `fitFilter` in `RingTracker`.
 
 ### 3. Other people's hands: ring may look loose or tight
 
-- **Cause:** `FINGER_RADIUS_METERS` is one constant tuned to one hand.
-- **Next step:** measure the width from finger edges, or add a size control or short calibration.
+- **Cause:** the starting size comes from one person's finger-to-palm ratio. Edge detection corrects it, but only when the edges are clear.
+- **Next step:** try other hands, skin tones and lighting before changing anything.
 
 ### 4. Ring may show through a finger that is only slightly in front
 
@@ -42,6 +43,8 @@ The numbers come from up to 11 phone screenshots of one person's right hand, mos
 
 ## Already tried, did not work
 
+- **Any size based on MediaPipe's world landmarks:** the 3D hand changes size with the angle. The old formula averaged 21% width error and drew the ring about 25% too narrow on palm views. Eight variants, including perspective solves, averaged 16% or worse.
+- **Narrowing the ring by world-landmark hand roll:** shrank the ring in half-turned poses where the whole finger was visible.
 - **Sizing from knuckle spacing:** 31% average width error, against 7% now. World depth is unreliable when the back of the hand faces the camera.
 - **Taking the larger of the depth-based and visible knuckle spacing:** this was the version with the 31% error.
 - **Shifting the ring sideways by hand roll:** error only went from 0.18 to 0.17 radii on held-out poses.
@@ -50,9 +53,8 @@ The numbers come from up to 11 phone screenshots of one person's right hand, mos
 
 ## How to measure a change
 
-1. In a temporary debug build, draw the raw landmarks, the smoothed ring-finger joints and the ring centre on screen. Log the landmarks, world landmarks and pose for each frame.
-2. Take screenshots with a loop running on the phone, saving to its storage, then pull them all at once. Streaming each one over Wi-Fi is much slower.
-3. Match each screenshot to its log entry by finding the frame whose landmarks line up with the drawn dots.
-4. Rotate each ring finger upright, read off its left and right edges by eye, and compare them with the ring's extent.
-5. Replay the logged landmarks through `RingTracker` to compare settings without the phone. Also check jitter with the hand still: about 0.19 px now, 0.81 px unfiltered.
-6. Remove the overlay and logging, and delete the screenshots from the phone.
+1. In a temporary debug build, have `HandAnalyzer` save the clean camera frame (no ring drawn) about every 400 ms, and log landmarks, world landmarks and pose for every frame, to the app's external files folder.
+2. Record all poses: flat with fingers spread and together, side-on, palm, tilted, curled, close and far. Then pull the folder with `adb pull`. Restarting the app must not erase a recording that has not been pulled.
+3. Rotate each ring finger upright around the logged ring centre, enlarge it, and read off its left and right edges by eye.
+4. Replay the saved frames offline to compare settings without the phone. Check side-on and other poses separately, since a fix for one can break the other.
+5. Remove the recorder, and delete the frames from the phone.

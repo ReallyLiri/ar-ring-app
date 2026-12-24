@@ -33,7 +33,7 @@ private fun turn(step: Int, steps: Int) = 2f * PI.toFloat() * step / steps
 
 object RingDesign {
     private const val BAND_HALF_THICKNESS = 0.07f
-    private const val BAND_HALF_WIDTH = 0.21f
+    private const val BAND_HALF_WIDTH = 0.3675f
     private const val BAND_SQUARENESS = 0.85f
 
     fun band(): FloatArray = MeshBuilder().apply { band() }.build()
